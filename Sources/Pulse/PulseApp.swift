@@ -44,6 +44,7 @@ final class NoriAppDelegate: NSObject, NSApplicationDelegate, UNUserNotification
             for app in r.gpu.apps.prefix(5) { print("GPU app \(app.name): \(String(format: "%.1f", app.usage))%") }
             print("Memory pressure: \(r.pressure.rawValue) | App groups: \(AppGrouping.groups(r.processes).count)")
             print("Network: \(r.network.status.rawValue) via \(r.network.interfaceType) \(r.network.interfaceName ?? "unknown") | ↓ \(rate(r.network.downloadBytesPerSecond)) | ↑ \(rate(r.network.uploadBytesPerSecond))")
+            print("Battery: \(r.battery.summary)")
             if CommandLine.arguments.contains("--docker") { let docker = DockerCollector.collect(); print("Docker: \(docker.status)"); for c in docker.containers { print("\(c.name): \(c.cpuText) CPU, \(c.memoryText)") } }
             if CommandLine.arguments.contains("--caches") {
                 let snapshot = CacheCollector.scan()
@@ -81,6 +82,9 @@ struct MenuContent: View {
     var body: some View {
         Text("CPU: \(Int(monitor.reading.cpu))% · GPU: \(monitor.reading.gpu.available ? "\(Int(monitor.reading.gpu.device))%" : "Unavailable")")
         Text("Memory: \(Int(monitor.reading.memory))%")
+        if monitor.reading.battery.status != .absent {
+            Text("Battery: \(monitor.reading.battery.summary)")
+        }
         Text("Thermal state: \(monitor.thermalName)")
         Text("Memory pressure: \(monitor.reading.pressure.rawValue)")
         Text("Internet: \(monitor.reading.network.status.rawValue) · ↓ \(rate(monitor.reading.network.downloadBytesPerSecond)) · ↑ \(rate(monitor.reading.network.uploadBytesPerSecond))")
@@ -131,6 +135,9 @@ struct Dashboard: View {
                             .accessibilityLabel("GPU usage. Show GPU details")
                         metric("MEMORY", symbol: "memorychip", value: String(format: "%.1f", Double(monitor.reading.usedMemory) / 1_073_741_824), unit: "GB", detail: "of \(bytes(ProcessInfo.processInfo.physicalMemory)) physical memory", fraction: monitor.reading.memory / 100, color: Color(red: 0.38, green: 0.82, blue: 0.89))
                         temperatureCard
+                    }
+                    if monitor.reading.battery.status != .absent {
+                        BatteryCard(battery: monitor.reading.battery)
                     }
                     HStack(alignment: .top, spacing: 12) {
                         Image(systemName: monitor.reading.temperature >= 90 || monitor.thermal != .nominal ? "thermometer.sun.fill" : "checkmark.circle.fill").foregroundStyle(monitor.reading.temperature >= 90 ? temperatureBand.color : ocean).font(.title3)

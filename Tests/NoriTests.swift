@@ -2,6 +2,13 @@ import XCTest
 @testable import Pulse
 
 final class NoriTests: XCTestCase {
+    func testChargingWattsUsesBatteryVoltageAndCurrent() throws {
+        XCTAssertEqual(try XCTUnwrap(BatteryCollector.watts(millivolts: 12_000, milliamps: 2_500)), 30)
+        XCTAssertEqual(BatteryCollector.watts(millivolts: 12_000, milliamps: 0), 0)
+        XCTAssertNil(BatteryCollector.watts(millivolts: 12_000, milliamps: -500))
+        XCTAssertNil(BatteryCollector.watts(millivolts: 0, milliamps: 2_500))
+    }
+
     func testAccountStoreRoundTripsWithoutCredentialMaterial() throws {
         let root = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(UUID().uuidString)
         let file = root.appendingPathComponent("accounts.json")

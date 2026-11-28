@@ -28,6 +28,7 @@ struct Reading {
     var temperature: Double = -1
     var gpu = GPUReading()
     var network = NetworkReading()
+    var battery = BatteryReading()
     var processes: [ProcessReading] = []
     var time = Date()
     var valid = false
@@ -109,6 +110,7 @@ final class Collector: @unchecked Sendable {
             r.diskFree = Int64(values.volumeAvailableCapacity ?? 0); r.diskTotal = Int64(values.volumeTotalCapacity ?? 1)
         }
         r.network = networkSampler.collect()
+        r.battery = BatteryCollector.collect()
         r.temperature = pulse_temperature()
         var buffer = [PulseProcess](repeating: PulseProcess(), count: 8192)
         let n = pulse_processes(&buffer, Int32(buffer.count))
