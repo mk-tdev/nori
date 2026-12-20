@@ -117,6 +117,17 @@ private struct SectionPositions: PreferenceKey {
 }
 
 private extension View {
+    @ViewBuilder
+    func onManualScroll(_ action: @escaping () -> Void) -> some View {
+        if #available(macOS 15, *) {
+            onScrollPhaseChange { _, phase in
+                if phase == .interacting || phase == .tracking { action() }
+            }
+        } else {
+            self
+        }
+    }
+
     func dashboardSection(_ name: String) -> some View {
         background {
             GeometryReader { geometry in
@@ -133,7 +144,7 @@ struct Dashboard: View {
     @ObservedObject var monitor: Monitor
     @ObservedObject var accounts: AccountManager
     @State private var selection = "Overview"
-    @State private var destination: String?
+    @State private var followingScroll = true
     @State private var showCores = false
     private var temperatureBand: TemperatureBand { TemperatureBand(reading: monitor.reading.temperature) }
     var body: some View {
@@ -189,8 +200,14 @@ struct Dashboard: View {
                 }.padding(22)
             }
             .coordinateSpace(name: "dashboard")
+            .onManualScroll { followingScroll = true }
             .onPreferenceChange(SectionPositions.self) { positions in
-                guard destination == nil else { return }
+                // Keep short sections selected even when they cannot scroll to the top.
+                if !followingScroll {
+                    guard let event = NSApp.currentEvent,
+                          [.scrollWheel, .leftMouseDragged, .keyDown].contains(event.type) else { return }
+                    followingScroll = true
+                }
                 selection = positions.filter { $0.value <= 32 }
                     .max { $0.value < $1.value }?.key ?? "Overview"
             }
@@ -222,8 +239,6 @@ struct Dashboard: View {
         }
     }
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     func sidebar(proxy: ScrollViewProxy) -> some View {
         List(selection: Binding<String?>(
             get: { selection },
@@ -237,8 +252,14 @@ struct Dashboard: View {
                 Label("Memory", systemImage: "memorychip").tag("Memory")
                 Label("Temperature", systemImage: "thermometer.medium").tag("Temperature")
                 Label("Apps", systemImage: "square.stack.3d.up").tag("Apps")
-                Label("Alerts", systemImage: "bell").tag("Alerts")
-                    .badge(monitor.alerts.count)
+                HStack {
+                    Label("Alerts", systemImage: "bell")
+                    if !monitor.alerts.isEmpty {
+                        Spacer()
+                        Text(monitor.alerts.count, format: .number).font(.caption)
+                    }
+                }
+                .tag("Alerts")
             }
             Section("Tools") {
                 Label("Awake", systemImage: "sun.max").tag("Awake")
@@ -261,12 +282,12 @@ struct Dashboard: View {
     }
 
     private func navigate(to name: String, using proxy: ScrollViewProxy) {
-        selection = name
-        destination = name
-        withAnimation(reduceMotion ? nil : .snappy, completionCriteria: .removed) {
+        var transaction = Transaction(animation: nil)
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            selection = name
+            followingScroll = false
             proxy.scrollTo(name, anchor: .top)
-        } completion: {
-            if destination == name { destination = nil }
         }
     }
 
