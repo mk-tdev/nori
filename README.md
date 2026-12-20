@@ -68,7 +68,7 @@ open dist/Nori.app
 
 Use the new `dist/Nori.app`, not the older Pulse bundle. The app is locally signed, not notarized for distribution. Drag it to Applications if desired. Closing the window keeps the menu bar monitor running; choose Quit Nori to exit.
 
-The build needs Xcode command-line tools and Python 3 for the ICNS container. The flat icon is generated reproducibly from vector paths in `scripts/draw-icon.swift`; no image-generation service is used by the app or build.
+The build needs Xcode command-line tools and Python 3 for the ICNS container. The app icon is generated from vector paths and gradients in `scripts/draw-icon.swift`.
 
 ## Features
 
