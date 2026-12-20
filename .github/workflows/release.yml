@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   release:
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v5
       - name: Test
@@ -21,6 +21,7 @@ jobs:
         run: |
           version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' dist/Nori.app/Contents/Info.plist)
           test "v${version}" = "${GITHUB_REF_NAME}"
+          xcrun vtool -show-build dist/Nori.app/Contents/MacOS/Nori | awk '$1 == "sdk" { sdk = $2 } END { exit !(sdk + 0 >= 26) }'
           file dist/Nori.app/Contents/MacOS/Nori | grep -q 'arm64'
           if file dist/Nori.app/Contents/MacOS/Nori | grep -q 'x86_64'; then
             echo 'Release unexpectedly contains Intel code.' >&2

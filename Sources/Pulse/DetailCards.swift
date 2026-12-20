@@ -79,7 +79,7 @@ struct GPUCard: View {
                 ContentUnavailableView("GPU counters unavailable", systemImage: "square.3.layers.3d", description: Text("This Mac or macOS version does not expose compatible IOKit GPU statistics."))
                     .frame(maxWidth: .infinity, minHeight: 120)
             }
-        }.padding(20).background(panel, in: RoundedRectangle(cornerRadius: 14))
+        }.padding(20).oceanPanel()
     }
 }
 struct MemoryPressureCard: View {
@@ -102,7 +102,7 @@ struct MemoryPressureCard: View {
                 Text("Swap: \(bytes(monitor.reading.swap))")
                 Text("Page outs: \(bytes(UInt64(max(0, monitor.reading.pageOutBytesPerSecond))))/s")
             }.font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary)
-        }.padding(20).background(panel, in: RoundedRectangle(cornerRadius: 14))
+        }.padding(20).oceanPanel()
     }
 }
 struct TemperatureHistoryCard: View {
@@ -152,7 +152,7 @@ struct TemperatureHistoryCard: View {
             }
             Text("Sensor average · 90°C guide · session history only · gaps mark missing or paused readings")
                 .font(.system(size: 10)).foregroundStyle(.secondary)
-        }.padding(20).background(panel, in: RoundedRectangle(cornerRadius: 14))
+        }.padding(20).oceanPanel()
     }
 }
 struct AppWorkloadCard: View {
@@ -199,7 +199,7 @@ struct AppWorkloadCard: View {
                 Spacer()
                 Button(showAll ? "Show less" : "Show all") { showAll.toggle() }.font(.system(size: 11))
             }
-        }.padding(20).background(panel, in: RoundedRectangle(cornerRadius: 14))
+        }.padding(20).oceanPanel()
             .sheet(isPresented: Binding(get: { selected != nil }, set: { if !$0 { selected = nil } })) {
                 AppProcessSheet(monitor: monitor, name: selected ?? "App")
             }
@@ -228,7 +228,7 @@ struct AppProcessSheet: View {
             }.frame(height: 350)
             Text("Owned helper bundles and identifiable child processes are included. Unattributed processes remain under their executable name.")
                 .font(.caption).foregroundStyle(.secondary)
-        }.padding(24).frame(width: 580).background(canvas).preferredColorScheme(.dark)
+        }.padding(24).frame(width: 580).background(OceanBackground()).preferredColorScheme(.dark)
     }
 }
 struct DockerCard: View {
@@ -270,7 +270,7 @@ struct DockerCard: View {
             }
             Text("Local Docker only · CPU 100% = one VM core · network and disk I/O are cumulative · container memory is part of Docker’s host workload; do not add the totals together.")
                 .font(.system(size: 10)).foregroundStyle(.secondary)
-        }.padding(20).background(panel, in: RoundedRectangle(cornerRadius: 14))
+        }.padding(20).oceanPanel()
     }
 }
 
@@ -395,7 +395,7 @@ struct CacheCard: View {
             if expanded { Text("Sizes are allocated blocks measured with du at scan time, not live values\(monitor.caches.partial ? " · + marks a total with unreadable subdirectories" : ""). Clean deletes only the selected rebuildable cache directory. Tool data is protected and has no Clean button. Locations outside this catalog are not measured.")
                 .font(.system(size: 10)).foregroundStyle(.secondary)
             }
-        }.padding(20).background(panel, in: RoundedRectangle(cornerRadius: 14))
+        }.padding(20).oceanPanel()
     }
 }
 struct AlertsCard: View {
@@ -427,6 +427,6 @@ struct AlertsCard: View {
                 }.padding(12).background(Color.orange.opacity(0.07), in: RoundedRectangle(cornerRadius: 8))
             }
             if !monitor.alerts.isEmpty { Button("Clear alert history") { monitor.alerts.removeAll() }.font(.caption) }
-        }.padding(20).background(panel, in: RoundedRectangle(cornerRadius: 14))
+        }.padding(20).oceanPanel()
     }
 }

@@ -4,7 +4,11 @@ cd "${0:A:h:h}"
 export CLANG_MODULE_CACHE_PATH="${TMPDIR:-/tmp}/pulse-clang-cache"
 export SWIFTPM_MODULECACHE_OVERRIDE="${TMPDIR:-/tmp}/pulse-swift-cache"
 build_dir="${TMPDIR:-/tmp}/pulse-release-build"
-swift build -c release --disable-sandbox --scratch-path "$build_dir"
+sdk_version="$(xcrun --sdk macosx --show-sdk-version)"
+# SwiftPM can otherwise mark the deployment target as the linked SDK,
+# which puts native controls into compatibility mode on newer macOS releases.
+swift build -c release --disable-sandbox --scratch-path "$build_dir" \
+    -Xlinker -platform_version -Xlinker macos -Xlinker 14.0 -Xlinker "$sdk_version"
 app="$PWD/dist/Nori.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$build_dir/release/Nori" "$app/Contents/MacOS/Nori"
@@ -26,8 +30,8 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>CFBundleName</key><string>Nori</string>
 <key>CFBundleIconFile</key><string>Nori.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.8.0</string>
-<key>CFBundleVersion</key><string>10</string>
+<key>CFBundleShortVersionString</key><string>0.9.0</string>
+<key>CFBundleVersion</key><string>11</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>

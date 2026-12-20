@@ -98,8 +98,7 @@ struct NetworkCard: View {
                 .font(.system(size: 10)).foregroundStyle(.secondary)
         }
         .padding(20)
-        .background(panel, in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(statusColor.opacity(network.connected ? 0.22 : 0.35)))
+        .oceanPanel()
         .accessibilityElement(children: .contain)
     }
 

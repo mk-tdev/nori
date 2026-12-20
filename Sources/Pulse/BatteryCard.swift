@@ -45,7 +45,6 @@ struct BatteryCard: View {
             }
         }
         .padding(16)
-        .background(panel, in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(ocean.opacity(0.15)))
+        .oceanPanel()
     }
 }

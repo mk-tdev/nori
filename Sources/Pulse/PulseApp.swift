@@ -5,8 +5,6 @@ import UserNotifications
 
 let ocean = Color(red: 0.24, green: 0.69, blue: 0.98)
 let gpuBlue = Color(red: 0.48, green: 0.55, blue: 1.0)
-let canvas = Color(red: 0.018, green: 0.065, blue: 0.12)
-let panel = Color(red: 0.032, green: 0.115, blue: 0.20)
 
 private enum NoriBrand {
     static let icon: NSImage? = Bundle.main.url(forResource: "Nori", withExtension: "icns")
@@ -66,7 +64,7 @@ final class NoriAppDelegate: NSObject, NSApplicationDelegate, UNUserNotification
             Dashboard(monitor: monitor, accounts: accounts).preferredColorScheme(.dark)
                 .frame(minWidth: 950, minHeight: 700)
         }.defaultSize(width: 1160, height: 810)
-        .windowStyle(.hiddenTitleBar)
+        .windowToolbarStyle(.unified)
         MenuBarExtra {
             MenuContent(monitor: monitor, accounts: accounts)
         } label: {
@@ -110,30 +108,55 @@ struct MenuContent: View {
         Button("Quit Nori") { NSApp.terminate(nil) }.keyboardShortcut("q")
     }
 }
+private struct SectionPositions: PreferenceKey {
+    static let defaultValue: [String: CGFloat] = [:]
+
+    static func reduce(value: inout [String: CGFloat], nextValue: () -> [String: CGFloat]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
+    }
+}
+
+private extension View {
+    func dashboardSection(_ name: String) -> some View {
+        background {
+            GeometryReader { geometry in
+                Color.clear.preference(key: SectionPositions.self, value: [
+                    name: geometry.frame(in: .named("dashboard")).minY
+                ])
+            }
+        }
+        .id(name)
+    }
+}
+
 struct Dashboard: View {
     @ObservedObject var monitor: Monitor
     @ObservedObject var accounts: AccountManager
+    @State private var selection = "Overview"
+    @State private var destination: String?
     @State private var showCores = false
     private var temperatureBand: TemperatureBand { TemperatureBand(reading: monitor.reading.temperature) }
     var body: some View {
         ScrollViewReader { proxy in
-        HStack(spacing: 0) {
+        NavigationSplitView {
             sidebar(proxy: proxy)
+                .navigationSplitViewColumnWidth(min: 175, ideal: 202, max: 240)
+        } detail: {
             ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
-                    header.id("Overview")
-                    HStack(spacing: 14) {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text("System overview").font(.largeTitle.weight(.semibold)).dashboardSection("Overview")
+                    HStack(spacing: 12) {
                         Button { showCores = true } label: {
-                            metric("CPU USAGE  ↗", symbol: "cpu", value: monitor.reading.valid ? "\(Int(monitor.reading.cpu))" : "—", unit: "%", detail: "\(ProcessInfo.processInfo.activeProcessorCount) cores · click to explore", fraction: monitor.reading.cpu / 100, color: ocean)
+                            metric("CPU  ↗", symbol: "cpu", value: monitor.reading.valid ? "\(Int(monitor.reading.cpu))" : "—", unit: "%", detail: "\(ProcessInfo.processInfo.activeProcessorCount) cores · click to explore", fraction: monitor.reading.cpu / 100, color: ocean)
                         }.buttonStyle(.plain).frame(maxWidth: .infinity)
                             .help("Show live workload for every CPU core")
                             .accessibilityLabel("CPU usage. Show per-core workload")
-                        Button { withAnimation { proxy.scrollTo("GPU", anchor: .top) } } label: {
-                            metric("GPU USAGE  ↘", symbol: "square.3.layers.3d", value: monitor.reading.gpu.available ? "\(Int(monitor.reading.gpu.device))" : "—", unit: "%", detail: monitor.reading.gpu.available ? "\(monitor.reading.gpu.coreCount) cores · click for apps" : "GPU counters unavailable", fraction: monitor.reading.gpu.available ? monitor.reading.gpu.device / 100 : nil, color: gpuBlue)
+                        Button { navigate(to: "GPU", using: proxy) } label: {
+                            metric("GPU  ↘", symbol: "square.3.layers.3d", value: monitor.reading.gpu.available ? "\(Int(monitor.reading.gpu.device))" : "—", unit: "%", detail: monitor.reading.gpu.available ? "\(monitor.reading.gpu.coreCount) cores · click for apps" : "GPU counters unavailable", fraction: monitor.reading.gpu.available ? monitor.reading.gpu.device / 100 : nil, color: gpuBlue)
                         }.buttonStyle(.plain).frame(maxWidth: .infinity)
                             .help("Show renderer, tiler, memory, and apps using the GPU")
                             .accessibilityLabel("GPU usage. Show GPU details")
-                        metric("MEMORY", symbol: "memorychip", value: String(format: "%.1f", Double(monitor.reading.usedMemory) / 1_073_741_824), unit: "GB", detail: "of \(bytes(ProcessInfo.processInfo.physicalMemory)) physical memory", fraction: monitor.reading.memory / 100, color: Color(red: 0.38, green: 0.82, blue: 0.89))
+                        metric("Memory", symbol: "memorychip", value: String(format: "%.1f", Double(monitor.reading.usedMemory) / 1_073_741_824), unit: "GB", detail: "of \(bytes(ProcessInfo.processInfo.physicalMemory)) physical memory", fraction: monitor.reading.memory / 100, color: Color(red: 0.38, green: 0.82, blue: 0.89))
                         temperatureCard
                     }
                     if monitor.reading.battery.status != .absent {
@@ -146,82 +169,111 @@ struct Dashboard: View {
                             Text("Thermal state: \(monitor.thermalName)   ·   Swap used: \(bytes(monitor.reading.swap))").font(.system(size: 12)).foregroundStyle(.secondary)
                         }
                         Spacer()
-                    }.padding(16).background(ocean.opacity(0.06), in: RoundedRectangle(cornerRadius: 12)).overlay(RoundedRectangle(cornerRadius: 12).stroke(ocean.opacity(0.13)))
-                    KeepAwakeCard(monitor: monitor).id("Awake")
-                    AccountCard(accounts: accounts).id("Accounts")
-                    NetworkCard(monitor: monitor).id("Network")
-                    GPUCard(monitor: monitor).id("GPU")
-                    MemoryPressureCard(monitor: monitor).id("Memory")
-                    activity
-                    TemperatureHistoryCard(monitor: monitor).id("Temperature")
-                    AppWorkloadCard(monitor: monitor).id("Apps")
-                    DockerCard(monitor: monitor).id("Docker")
-                    CacheCard(monitor: monitor).id("Caches")
-                    AlertsCard(monitor: monitor).id("Alerts")
+                    }.padding(16).oceanPanel()
+                    activity.dashboardSection("Activity")
+                    KeepAwakeCard(monitor: monitor).dashboardSection("Awake")
+                    AccountCard(accounts: accounts).dashboardSection("Accounts")
+                    NetworkCard(monitor: monitor).dashboardSection("Network")
+                    GPUCard(monitor: monitor).dashboardSection("GPU")
+                    MemoryPressureCard(monitor: monitor).dashboardSection("Memory")
+                    TemperatureHistoryCard(monitor: monitor).dashboardSection("Temperature")
+                    AppWorkloadCard(monitor: monitor).dashboardSection("Apps")
+                    DockerCard(monitor: monitor).dashboardSection("Docker")
+                    CacheCard(monitor: monitor).dashboardSection("Caches")
+                    AlertsCard(monitor: monitor).dashboardSection("Alerts")
                     HStack {
                         Label("All readings stay on your Mac", systemImage: "lock.shield").foregroundStyle(.secondary)
                         Spacer()
                         Text("\(monitor.reading.time.formatted(date: .omitted, time: .standard)) · \(monitor.paused ? "Paused" : "Refreshes every 2s")").foregroundStyle(.secondary)
                     }.font(.system(size: 11))
-                }.padding(30)
+                }.padding(22)
             }
-        }.background(canvas).tint(ocean)
-            .sheet(isPresented: $showCores) { CoreWorkloadView(monitor: monitor) }
+            .coordinateSpace(name: "dashboard")
+            .onPreferenceChange(SectionPositions.self) { positions in
+                guard destination == nil else { return }
+                selection = positions.filter { $0.value <= 32 }
+                    .max { $0.value < $1.value }?.key ?? "Overview"
+            }
+            .background(OceanBackground())
+            .navigationTitle("Nori")
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button { monitor.paused.toggle() } label: {
+                        Label(monitor.paused ? "Resume" : "Pause",
+                              systemImage: monitor.paused ? "play.fill" : "pause.fill")
+                    }
+                    .help(monitor.paused ? "Resume monitoring" : "Pause monitoring")
+                }
+            }
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    HStack(spacing: 7) {
+                        Circle().fill(monitor.paused ? Color.orange : .mint).frame(width: 7, height: 7)
+                        Text(monitor.paused ? "Monitoring paused" : "Live monitoring")
+                            .font(.callout.weight(.medium))
+                    }
+                    .padding(.horizontal, 14)
+                    .fixedSize()
+                }
+            }
+        }
+        .tint(ocean)
+        .sheet(isPresented: $showCores) { CoreWorkloadView(monitor: monitor) }
         }
     }
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     func sidebar(proxy: ScrollViewProxy) -> some View {
-        VStack(alignment: .leading, spacing: 28) {
-            HStack(spacing: 9) {
-                if let icon = NoriBrand.icon {
-                    Image(nsImage: icon).resizable().interpolation(.high)
-                        .frame(width: 40, height: 40).accessibilityLabel("Nori app icon")
-                } else {
-                    Image(systemName: "waveform.path.ecg").font(.system(size: 25, weight: .medium)).foregroundStyle(ocean)
-                }
-                Text("nori").font(.system(size: 27, weight: .semibold, design: .rounded))
-            }.padding(.top, 34)
-            Text("YOUR MAC, AT A GLANCE").font(.system(size: 9, weight: .semibold)).tracking(1.5).foregroundStyle(.secondary)
-            VStack(alignment: .leading, spacing: 4) {
-                ForEach(["Overview", "Awake", "Accounts", "Network", "GPU", "Apps", "Docker", "Caches", "Memory", "Temperature", "Alerts"], id: \.self) { section in
-                    Button { withAnimation { proxy.scrollTo(section, anchor: .top) } } label: {
-                        HStack {
-                            Text(section)
-                            Spacer()
-                            if section == "Alerts", !monitor.alerts.isEmpty { Text("\(monitor.alerts.count)").foregroundStyle(.orange) }
-                        }.font(.system(size: 13, weight: .medium)).foregroundStyle(ocean)
-                            .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                            .background(ocean.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
-                    }.buttonStyle(.plain)
-                }
+        List(selection: Binding<String?>(
+            get: { selection },
+            set: { if let name = $0 { navigate(to: name, using: proxy) } }
+        )) {
+            Section("Monitor") {
+                Label("Overview", systemImage: "square.grid.2x2").tag("Overview")
+                Label("Activity", systemImage: "waveform.path.ecg").tag("Activity")
+                Label("Network", systemImage: "wifi").tag("Network")
+                Label("GPU", systemImage: "square.3.layers.3d").tag("GPU")
+                Label("Memory", systemImage: "memorychip").tag("Memory")
+                Label("Temperature", systemImage: "thermometer.medium").tag("Temperature")
+                Label("Apps", systemImage: "square.stack.3d.up").tag("Apps")
+                Label("Alerts", systemImage: "bell").tag("Alerts")
+                    .badge(monitor.alerts.count)
             }
-            Spacer()
-            VStack(alignment: .leading, spacing: 12) {
-                Image(systemName: "laptopcomputer").font(.system(size: 28)).foregroundStyle(.secondary)
-                Text(Host.current().localizedName ?? "This Mac").font(.system(size: 12, weight: .medium)).lineLimit(2)
-                Text("\(ProcessInfo.processInfo.activeProcessorCount) CPU cores\n\(bytes(ProcessInfo.processInfo.physicalMemory)) memory").font(.system(size: 11)).foregroundStyle(.secondary).lineSpacing(5)
-                Divider()
-                Text("STORAGE").font(.system(size: 9, weight: .semibold)).tracking(1).foregroundStyle(.secondary)
-                ProgressView(value: max(0, min(1, 1 - Double(monitor.reading.diskFree) / Double(max(1, monitor.reading.diskTotal))))).tint(ocean)
-                Text("\(bytes(UInt64(max(0, monitor.reading.diskFree)))) available").font(.system(size: 11)).foregroundStyle(.secondary)
-            }.padding(14).background(.white.opacity(0.025), in: RoundedRectangle(cornerRadius: 12))
-            Text("NORI / 02").font(.system(size: 9, weight: .medium, design: .monospaced)).tracking(2).foregroundStyle(.tertiary)
-        }.padding(20).frame(width: 180).frame(maxHeight: .infinity).background(Color.white.opacity(0.018)).overlay(alignment: .trailing) { Rectangle().fill(.white.opacity(0.06)).frame(width: 1) }
+            Section("Tools") {
+                Label("Awake", systemImage: "sun.max").tag("Awake")
+                Label("Accounts", systemImage: "person.crop.circle").tag("Accounts")
+                Label("Docker", systemImage: "shippingbox").tag("Docker")
+                Label("Caches", systemImage: "externaldrive").tag("Caches")
+            }
+            Section {
+                VStack(alignment: .leading, spacing: 7) {
+                    Label(Host.current().localizedName ?? "This Mac", systemImage: "laptopcomputer")
+                        .font(.callout.weight(.medium)).lineLimit(2)
+                    Text("\(ProcessInfo.processInfo.activeProcessorCount) cores · \(bytes(ProcessInfo.processInfo.physicalMemory)) RAM")
+                    ProgressView(value: max(0, min(1, 1 - Double(monitor.reading.diskFree) / Double(max(1, monitor.reading.diskTotal)))))
+                    Text("\(bytes(UInt64(max(0, monitor.reading.diskFree)))) free")
+                }
+                .font(.caption).foregroundStyle(.secondary).padding(.vertical, 8)
+            }
+        }
+        .listStyle(.sidebar)
     }
-    var header: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("A little clarity for your Mac.").font(.system(size: 12)).foregroundStyle(.secondary)
-                Text("System overview").font(.system(size: 28, weight: .semibold))
-            }
-            Spacer()
-            HStack(spacing: 6) { Circle().fill(monitor.paused ? Color.orange : ocean).frame(width: 6, height: 6); Text(monitor.paused ? "PAUSED" : "LIVE").font(.system(size: 10, weight: .semibold)).tracking(1) }.padding(.horizontal, 11).padding(.vertical, 7).background(.white.opacity(0.04), in: Capsule())
-            Button { monitor.paused.toggle(); if !monitor.paused { monitor.refresh() } } label: { Image(systemName: monitor.paused ? "play.fill" : "pause.fill").frame(width: 26, height: 26) }.buttonStyle(.borderless).help(monitor.paused ? "Resume monitoring" : "Pause monitoring").accessibilityLabel(monitor.paused ? "Resume monitoring" : "Pause monitoring")
+
+    private func navigate(to name: String, using proxy: ScrollViewProxy) {
+        selection = name
+        destination = name
+        withAnimation(reduceMotion ? nil : .snappy, completionCriteria: .removed) {
+            proxy.scrollTo(name, anchor: .top)
+        } completion: {
+            if destination == name { destination = nil }
         }
     }
+
     var temperatureCard: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                Text("TEMPERATURE").font(.system(size: 10, weight: .semibold)).tracking(1.2).foregroundStyle(.secondary)
+                Text("Temperature").font(.headline)
                 Spacer()
                 Image(systemName: "thermometer.medium").foregroundStyle(temperatureBand.color)
             }
@@ -241,20 +293,19 @@ struct Dashboard: View {
             }.frame(height: 4)
             Text(monitor.reading.temperature > 0 ? "CPU sensor average · macOS: \(monitor.thermalName)" : "Sensor unavailable on this Mac")
                 .font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
-        }.padding(20).frame(maxWidth: .infinity, alignment: .leading)
-            .background(panel, in: RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(temperatureBand.color.opacity(0.35)))
+        }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
+            .oceanPanel(accent: temperatureBand.color)
             .help("Display bands: Cool below 60°C; Moderate 60–74°C; Warm 75–89°C; Hot 90°C and above. These are visual guides, not hardware safety limits. macOS thermal state is separate.")
             .accessibilityElement(children: .combine)
     }
     func metric(_ title: String, symbol: String, value: String, unit: String, detail: String, fraction: Double?, color: Color) -> some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack { Text(title).font(.system(size: 10, weight: .semibold)).tracking(1.2); Spacer(); Image(systemName: symbol).font(.system(size: 16)) }.foregroundStyle(.secondary)
+            HStack { Image(systemName: symbol).foregroundStyle(color); Text(title); Spacer() }.font(.headline)
             HStack(alignment: .firstTextBaseline, spacing: 4) { Text(value).font(.system(size: 42, weight: .medium, design: .rounded)).monospacedDigit(); Text(unit).font(.system(size: 18)).foregroundStyle(.secondary) }
             if let fraction { GeometryReader { g in ZStack(alignment: .leading) { Capsule().fill(.white.opacity(0.06)); Capsule().fill(color).frame(width: g.size.width * max(0, min(1, fraction))) } }.frame(height: 4) }
             else { HStack(spacing: 5) { Circle().fill(monitor.thermal == .nominal ? ocean : .orange).frame(width: 5, height: 5); Text("macOS: \(monitor.thermalName)").font(.system(size: 10)) }.frame(height: 4) }
             Text(detail).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
-        }.padding(20).frame(maxWidth: .infinity, alignment: .leading).background(panel, in: RoundedRectangle(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).stroke(.white.opacity(0.055)))
+        }.padding(16).frame(maxWidth: .infinity, alignment: .leading).oceanPanel(accent: color)
     }
     var activity: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -277,7 +328,7 @@ struct Dashboard: View {
             }.chartYScale(domain: 0...100).chartXScale(domain: monitor.reading.time.addingTimeInterval(-120)...monitor.reading.time)
                 .chartYAxis { AxisMarks(position: .leading, values: [0, 50, 100]) { value in AxisGridLine().foregroundStyle(.white.opacity(0.05)); AxisValueLabel { Text("\(value.as(Int.self) ?? 0)%").font(.system(size: 9)).foregroundStyle(.secondary) } } }
                 .chartXAxis { AxisMarks(values: .automatic(desiredCount: 4)) { _ in AxisValueLabel(format: .dateTime.hour().minute().second()).font(.system(size: 9)) } }.frame(height: 140)
-        }.padding(20).background(panel, in: RoundedRectangle(cornerRadius: 14))
+        }.padding(20).oceanPanel()
     }
 }
 
@@ -316,15 +367,14 @@ struct KeepAwakeCard: View {
                 Label(monitor.keepAwake ? "Stop" : "Start", systemImage: monitor.keepAwake ? "stop.fill" : "play.fill")
                     .frame(minWidth: 72)
             }
-            .buttonStyle(.borderedProminent)
+            .primaryAction()
             .tint(monitor.keepAwake ? Color.orange : ocean)
             .controlSize(.large)
             .keyboardShortcut("k", modifiers: [.command, .shift])
             .help(monitor.keepAwake ? "Restore normal display and system sleep" : "Keep this Mac awake until stopped or Nori quits")
         }
         .padding(18)
-        .background(panel, in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke((monitor.keepAwake ? ocean : Color.white).opacity(monitor.keepAwake ? 0.4 : 0.055)))
+        .oceanPanel()
         .accessibilityElement(children: .contain)
     }
 }
@@ -369,7 +419,7 @@ struct CoreWorkloadView: View {
                                 }.frame(height: 7)
                                 Text(usage >= 80 ? "Busy" : usage >= 30 ? "Active" : "Light workload")
                                     .font(.system(size: 10)).foregroundStyle(.secondary)
-                            }.padding(16).background(panel, in: RoundedRectangle(cornerRadius: 12))
+                            }.padding(16).oceanPanel()
                                 .accessibilityElement(children: .ignore)
                                 .accessibilityLabel("Core \(index + 1), \(Int(usage)) percent utilization")
                         }
@@ -378,6 +428,6 @@ struct CoreWorkloadView: View {
             }.frame(maxHeight: 420)
             Text("100% means a fully occupied core. Core numbers follow macOS processor order; performance and efficiency types are not inferred.")
                 .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-        }.padding(28).frame(width: 620).background(canvas).preferredColorScheme(.dark).tint(ocean)
+        }.padding(28).frame(width: 620).background(OceanBackground()).preferredColorScheme(.dark).tint(ocean)
     }
 }

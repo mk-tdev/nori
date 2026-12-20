@@ -101,8 +101,7 @@ struct AccountCard: View {
             Text(accounts.message).font(.system(size: 10)).foregroundStyle(accounts.message.contains("could not") || accounts.message.contains("failed") ? Color.orange : Color.secondary)
         }
         .padding(20)
-        .background(panel, in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(ocean.opacity(0.18)))
+        .oceanPanel()
         .sheet(item: $editingProfile) { profile in
             ProfileEditor(accounts: accounts, profile: profile) { updated in accounts.saveProfile(updated) }
         }
@@ -120,9 +119,9 @@ struct AccountCard: View {
                         showingVercelLogin = false
                         vercelSessionName = ""
                         accounts.addVercelSession(named: name)
-                    }.buttonStyle(.borderedProminent).disabled(vercelSessionName.trimmingCharacters(in: .whitespaces).isEmpty)
+                    }.primaryAction().disabled(vercelSessionName.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
-            }.padding(24).frame(width: 460).background(canvas).preferredColorScheme(.dark)
+            }.padding(24).frame(width: 460).background(OceanBackground()).preferredColorScheme(.dark)
         }
     }
 
@@ -148,7 +147,7 @@ struct AccountCard: View {
                 Spacer()
                 Button("Edit") { editingProfile = profile }.controlSize(.small)
                 Button(active ? "Active" : "Switch") { accounts.switchTo(profile) }
-                    .buttonStyle(.borderedProminent).controlSize(.small).disabled(active || accounts.busy)
+                    .primaryAction().controlSize(.small).disabled(active || accounts.busy)
             }
             if !mismatch.clean {
                 Label(mismatch.messages.joined(separator: " "), systemImage: "exclamationmark.triangle.fill")
@@ -194,10 +193,10 @@ private struct ProfileEditor: View {
             HStack {
                 Spacer()
                 Button("Save profile") { save(profile); dismiss() }
-                    .buttonStyle(.borderedProminent)
+                    .primaryAction()
                     .disabled(profile.name.trimmingCharacters(in: .whitespaces).isEmpty || profile.githubLogin.isEmpty)
             }
-        }.padding(24).frame(width: 570).background(canvas).preferredColorScheme(.dark).tint(ocean)
+        }.padding(24).frame(width: 570).background(OceanBackground()).preferredColorScheme(.dark).tint(ocean)
     }
 
     private func chooseProject() {
