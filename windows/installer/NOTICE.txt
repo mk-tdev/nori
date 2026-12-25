@@ -1,0 +1,13 @@
+Nori Windows installer
+
+The CPU temperature provider includes unmodified LibreHardwareMonitor 0.9.6
+binaries. LibreHardwareMonitor and its contributors license the project
+under the Mozilla Public License 2.0. The upstream source and notices are
+available here:
+https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/tree/v0.9.6
+https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/tree/v0.9.6/Licenses
+
+Setup checks for the PawnIO driver. If missing, Setup downloads the original
+vendor-signed PawnIO 2.2.0 installer and verifies its SHA-256 before running it.
+https://pawnio.eu/
+https://github.com/namazso/PawnIO.Setup/releases/tag/2.2.0

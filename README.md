@@ -61,6 +61,10 @@ The same one-time Gatekeeper step applies to the Homebrew installation.
 
 ## Build and open
 
+On Windows, use the [x64 installer](https://github.com/mk-tdev/nori/releases/tag/windows-v0.10.0) or open [`windows/Nori.cmd`](windows/Nori.cmd) from this checkout. See the [Windows guide](windows/README.md) for installer builds, automatic temperature monitoring, and developer profiles.
+
+Build the macOS app from the project root.
+
 ```sh
 ./scripts/build-app.sh
 open dist/Nori.app

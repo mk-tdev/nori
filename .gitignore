@@ -1,5 +1,6 @@
 .build/
 dist/
+.nori/
 .DS_Store
 artifacts/
 developer-life/
