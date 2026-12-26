@@ -5,7 +5,7 @@
 [Setup]
 AppId={{8AC8B1AA-870B-41B2-B6AF-D41BE32C3619}
 AppName=Nori
-AppVersion=0.10.0
+AppVersion=0.10.1
 AppPublisher=mk-tdev
 AppPublisherURL=https://github.com/mk-tdev/nori
 DefaultDirName={autopf}\Nori
@@ -21,8 +21,8 @@ SetupIconFile={#StagingDir}\Nori.ico
 UninstallDisplayIcon={app}\Nori.exe
 Compression=lzma2
 SolidCompression=yes
-OutputBaseFilename=Nori-0.10.0-windows-x64-setup
-VersionInfoVersion=0.10.0.0
+OutputBaseFilename=Nori-0.10.1-windows-x64-setup
+VersionInfoVersion=0.10.1.0
 VersionInfoDescription=Nori Windows Setup
 
 [Tasks]

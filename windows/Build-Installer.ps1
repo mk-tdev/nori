@@ -76,4 +76,4 @@ $csc = Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if ($LASTEXITCODE -ne 0) { throw 'Nori launcher compilation failed.' }
 & $compilerPath "/O$output" "/DStagingDir=$stage" (Join-Path $installer 'Nori.iss')
 if ($LASTEXITCODE -ne 0) { throw 'Nori setup compilation failed.' }
-Get-Item -LiteralPath (Join-Path $output 'Nori-0.10.0-windows-x64-setup.exe')
+Get-Item -LiteralPath (Join-Path $output 'Nori-0.10.1-windows-x64-setup.exe')

@@ -326,6 +326,16 @@ function Update-NoriDetails {
     }
 }
 
+function Select-NoriAwakeDuration([int]$Minutes) {
+    $script:awakeMinutes = $Minutes
+    foreach ($choice in $awakeChoices) {
+        $selected = $choice.Tag -eq $Minutes
+        $choice.BackColor = if ($selected) { [Drawing.ColorTranslator]::FromHtml('#245267') } else { $sidebar }
+        $choice.ForeColor = if ($selected) { $mint } else { $ink }
+        $choice.AccessibleDescription = if ($selected) { 'Selected duration' } else { '' }
+    }
+}
+
 function Set-NoriAwake([bool]$Enabled) {
     if (![Nori.Windows.Sampler]::KeepAwake($Enabled)) {
         $awakeStatus.Text = 'Windows rejected the power request.'
@@ -333,12 +343,13 @@ function Set-NoriAwake([bool]$Enabled) {
     }
     $script:awakeUntil = $null
     if ($Enabled) {
-        $minutes = @(30, 60, 120, 0)[$awakeChoice.SelectedIndex]
+        $minutes = $script:awakeMinutes
         $script:awakeUntil = if ($minutes) { [datetime]::Now.AddMinutes($minutes) } else { [datetime]::MaxValue }
         $awakeStatus.Text = if ($minutes) { 'Awake until ' + $script:awakeUntil.ToString('HH:mm') } else { 'Sleep prevention is on' }
-    } else { $awakeStatus.Text = '' }
-    $awake.Text = if ($Enabled) { 'Allow sleep' } else { 'Keep awake' }
-    $awakeChoice.Enabled = !$Enabled
+    } else { $awakeStatus.Text = 'Prevents the laptop from sleeping.' }
+    $awake.Text = if ($Enabled) { 'Stop' } else { 'Start' }
+    $awake.AccessibleName = if ($Enabled) { 'Stop Keep Awake' } else { 'Start Keep Awake' }
+    foreach ($choice in $awakeChoices) { $choice.Enabled = !$Enabled }
 }
 
 function Switch-NoriPause {
@@ -401,6 +412,11 @@ function Start-NoriTemperatureSensor {
 }
 
 function Initialize-NoriDashboard {
+    foreach ($choice in $awakeChoices) {
+        $choice.Add_Click({ param($sender, $eventArgs) Select-NoriAwakeDuration $sender.Tag })
+    }
+    Select-NoriAwakeDuration 30
+    $awakeStatus.Text = 'Prevents the laptop from sleeping.'
     $filter.Add_TextChanged({ Update-NoriWorkloads })
     $workloadOrder.Add_SelectedIndexChanged({ Update-NoriWorkloads })
     $group.Add_CheckedChanged({ Update-NoriWorkloads })
@@ -463,7 +479,9 @@ function Initialize-NoriDashboard {
             }
             $sampleCache = [Nori.Windows.Sampler]::ScanAsync([string[]]@($PSScriptRoot)).GetAwaiter().GetResult()
             $hasIcons = [Nori.Windows.WindowAppearance]::HasWindowIcons($window.Handle)
+            $nativeDpi = [Nori.Windows.WindowAppearance]::IsPerMonitorV2($window.Handle)
             if (!$window.ShowInTaskbar -or !$hasIcons) { throw 'The Nori window is missing its taskbar icons.' }
+            if (!$nativeDpi) { throw 'Windows is scaling the Nori window without per-monitor DPI awareness.' }
             if ($activity.SampleCount -ne 1 -or $workloadList.Items.Count -eq 0 -or $sampleCache[0].Bytes -le 0) {
                 throw 'Dashboard diagnostics found missing chart, workload, or cache data.'
             }
@@ -488,12 +506,25 @@ function Initialize-NoriDashboard {
                     Update-NoriDashboard $sampler.ReadAsync().GetAwaiter().GetResult()
                     [Windows.Forms.Application]::DoEvents()
                 }
-                foreach ($preview in @('Overview', 'Processors', 'Graphics', 'Caches')) {
+                foreach ($preview in @('Overview', 'Processors', 'Graphics', 'Power', 'Caches')) {
                     Show-NoriScreen $preview
                     $window.PerformLayout()
                     [Windows.Forms.Application]::DoEvents()
                     if (!$footer.ClientRectangle.Contains($pause.Bounds)) {
                         throw 'The Pause button is clipped in the dashboard footer.'
+                    }
+                    if ($preview -eq 'Power') {
+                        $awakeChoices[2].PerformClick()
+                        if ($script:awakeMinutes -ne 120) { throw 'The 2-hour choice did not select the expected duration.' }
+                        foreach ($choice in $awakeChoices) {
+                            if ($choice.Top -ne $awake.Top -or $choice.Height -ne $awake.Height -or
+                                !$awakeControls.ClientRectangle.Contains($choice.Bounds)) {
+                                throw 'A Keep Awake choice is misaligned or clipped.'
+                            }
+                        }
+                        if (!$awakeControls.ClientRectangle.Contains($awake.Bounds)) {
+                            throw 'The Keep Awake action is clipped.'
+                        }
                     }
                     $bitmap = [Drawing.Bitmap]::new($window.Width, $window.Height)
                     try {
@@ -506,6 +537,8 @@ function Initialize-NoriDashboard {
             [pscustomobject]@{
                 Screens = $pages.Count
                 WindowIcons = $hasIcons
+                PerMonitorDpi = $nativeDpi
+                WindowDpi = [Nori.Windows.WindowAppearance]::WindowDpi($window.Handle)
                 Width = $window.ClientSize.Width
                 Height = $window.ClientSize.Height
                 CPU = $reading.Cpu

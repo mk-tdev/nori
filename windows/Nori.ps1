@@ -15,7 +15,9 @@ if (!$Workspace) { $Workspace = Split-Path -Parent (Split-Path -Parent $PSScript
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing, System.Management, Microsoft.VisualBasic
 $sources = @('Telemetry.cs', 'Graphics.cs', 'Temperature.cs', 'CacheMaintenance.cs', 'Views.cs') | ForEach-Object { Join-Path $PSScriptRoot $_ }
 Add-Type -Path $sources -ReferencedAssemblies System.Management, System.Core, System, System.Drawing, System.Windows.Forms, Microsoft.VisualBasic
+[Nori.Windows.WindowAppearance]::EnableNativeDpi()
 [Nori.Windows.WindowAppearance]::IdentifyForTaskbar()
+[Windows.Forms.Application]::SetCompatibleTextRenderingDefault($false)
 [System.Windows.Forms.Application]::EnableVisualStyles()
 . (Join-Path $PSScriptRoot 'Profiles.ps1')
 $profiles = Read-NoriProfiles -Workspace $Workspace
@@ -141,6 +143,7 @@ function Start-NoriTerminal([string]$Name, [string]$Path) {
 }
 
 $window = New-Object Windows.Forms.Form
+$window.SuspendLayout()
 $window.Text = 'Nori'
 $assetsDirectory = Join-Path (Split-Path -Parent $PSScriptRoot) 'Assets'
 $brandPath = Join-Path $assetsDirectory 'NoriIcon.png'
@@ -153,7 +156,6 @@ $window.MinimumSize = [Drawing.Size]::new(960, 680)
 $window.StartPosition = 'CenterScreen'
 $window.BackColor = $background
 $window.Font = [Drawing.Font]::new('Segoe UI', 10)
-$window.AutoScaleMode = 'Dpi'
 $window.Add_HandleCreated({ [Nori.Windows.WindowAppearance]::DarkCaption($window.Handle) })
 
 $shell = New-Object Windows.Forms.TableLayoutPanel
@@ -417,27 +419,76 @@ $network.Controls.Add((New-NoriLabel 'Active adapters' 11 $muted), 0, 2)
 $adaptersList = New-NoriTable @('Interface', 'Connection', 'Download', 'Upload') @(220, 170, 130, 130)
 $network.Controls.Add($adaptersList, 0, 3)
 
-$power = New-NoriScreen Power @(34, 53, 52, 35, -100)
+$power = New-NoriScreen Power @(106, 132, 41, -100)
+$batteryCard = New-Object Nori.Windows.SurfacePanel
+$batteryCard.Dock = 'Fill'
+$batteryCard.BackColor = $panelColor
+$batteryCard.Padding = [Windows.Forms.Padding]::new(15, 10, 15, 8)
+$batteryCard.Margin = [Windows.Forms.Padding]::new(3, 0, 3, 10)
+$batteryStack = New-NoriFlow
+$batteryStack.FlowDirection = 'TopDown'
+$batteryStack.BackColor = [Drawing.Color]::Transparent
+$batteryStack.Controls.Add((New-NoriLabel 'Battery' 10 $muted))
 $batteryLabel = New-NoriLabel '' 14
-$power.Controls.Add($batteryLabel, 0, 0)
-$batteryRate = New-NoriLabel '' 11 $muted
-$power.Controls.Add($batteryRate, 0, 1)
+$batteryLabel.Margin = [Windows.Forms.Padding]::new(3, 3, 0, 1)
+$batteryStack.Controls.Add($batteryLabel)
+$batteryRate = New-NoriLabel '' 10 $muted
+$batteryStack.Controls.Add($batteryRate)
+$batteryCard.Controls.Add($batteryStack)
+$power.Controls.Add($batteryCard, 0, 0)
+
+$awakeCard = New-Object Nori.Windows.SurfacePanel
+$awakeCard.Dock = 'Fill'
+$awakeCard.BackColor = $panelColor
+$awakeCard.Padding = [Windows.Forms.Padding]::new(15, 9, 15, 8)
+$awakeCard.Margin = [Windows.Forms.Padding]::new(3, 0, 3, 10)
+$awakeLayout = New-Object Windows.Forms.TableLayoutPanel
+$awakeLayout.Dock = 'Fill'
+$awakeLayout.BackColor = [Drawing.Color]::Transparent
+$awakeLayout.ColumnCount = 1
+$awakeLayout.RowCount = 3
+[void]$awakeLayout.RowStyles.Add([Windows.Forms.RowStyle]::new('Absolute', 27))
+[void]$awakeLayout.RowStyles.Add([Windows.Forms.RowStyle]::new('Absolute', 43))
+[void]$awakeLayout.RowStyles.Add([Windows.Forms.RowStyle]::new('Percent', 100))
+$awakeTitle = New-NoriLabel 'Keep awake' 13
+$awakeTitle.Margin = [Windows.Forms.Padding]::new(3, 0, 0, 0)
+$awakeLayout.Controls.Add($awakeTitle, 0, 0)
 $awakeControls = New-NoriFlow
-$awakeChoice = New-Object Windows.Forms.ComboBox
-$awakeChoice.DropDownStyle = 'DropDownList'
-$awakeChoice.Width = 155
-[void]$awakeChoice.Items.AddRange(@('30 minutes', '1 hour', '2 hours', 'Until turned off'))
-$awakeChoice.SelectedIndex = 0
-$awakeControls.Controls.Add($awakeChoice)
-$awake = New-NoriButton 'Keep awake'
+$awakeControls.BackColor = [Drawing.Color]::Transparent
+$awakeControls.Margin = [Windows.Forms.Padding]::new(0)
+$awakeChoices = foreach ($option in @(
+    @{ Label = '30 min'; Minutes = 30; Width = 72 }
+    @{ Label = '1 hour'; Minutes = 60; Width = 72 }
+    @{ Label = '2 hours'; Minutes = 120; Width = 76 }
+    @{ Label = 'Until off'; Minutes = 0; Width = 84 }
+)) {
+    $choice = New-NoriButton $option.Label
+    $choice.AutoSize = $false
+    $choice.Size = [Drawing.Size]::new($option.Width, 34)
+    $choice.Margin = [Windows.Forms.Padding]::new(3, 4, 3, 4)
+    $choice.Tag = $option.Minutes
+    $awakeControls.Controls.Add($choice)
+    $choice
+}
+$awake = New-NoriButton 'Start'
+$awake.AccessibleName = 'Start Keep Awake'
+$awake.AutoSize = $false
+$awake.Size = [Drawing.Size]::new(103, 34)
+$awake.Margin = [Windows.Forms.Padding]::new(12, 4, 3, 4)
+$awake.BackColor = $mint
+$awake.ForeColor = $background
 $awakeControls.Controls.Add($awake)
 $awakeStatus = New-NoriLabel '' 10 $muted
-$awakeStatus.Margin = [Windows.Forms.Padding]::new(9, 7, 0, 0)
-$awakeControls.Controls.Add($awakeStatus)
-$power.Controls.Add($awakeControls, 0, 2)
-$power.Controls.Add((New-NoriLabel 'Local drives' 12), 0, 3)
+$awakeStatus.Margin = [Windows.Forms.Padding]::new(3, 2, 0, 0)
+$awakeLayout.Controls.Add($awakeControls, 0, 1)
+$awakeLayout.Controls.Add($awakeStatus, 0, 2)
+$awakeCard.Controls.Add($awakeLayout)
+$power.Controls.Add($awakeCard, 0, 1)
+$drivesTitle = New-NoriLabel 'Local drives' 13
+$drivesTitle.Margin = [Windows.Forms.Padding]::new(3, 9, 0, 0)
+$power.Controls.Add($drivesTitle, 0, 2)
 $drivesList = New-NoriTable @('Volume', 'Used', 'Available', 'Capacity') @(155, 135, 135, 135)
-$power.Controls.Add($drivesList, 0, 4)
+$power.Controls.Add($drivesList, 0, 3)
 
 $docker = New-NoriScreen Docker @(44, 45, -100)
 $dockerTools = New-NoriFlow
@@ -533,4 +584,7 @@ foreach ($entry in ([ordered]@{
 }
 
 . (Join-Path $PSScriptRoot 'DashboardActions.ps1')
+$window.AutoScaleDimensions = [Drawing.SizeF]::new(96, 96)
+$window.AutoScaleMode = 'Dpi'
+$window.ResumeLayout($true)
 Initialize-NoriDashboard

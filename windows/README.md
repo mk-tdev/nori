@@ -13,7 +13,7 @@ From a source checkout, double-click `Nori.cmd` or run it from PowerShell. Use *
 | Graphics | Per-adapter integrated and discrete activity, named engines and processes, and shared and dedicated memory where Windows exposes counters |
 | Workloads | Searchable and sortable process CPU and memory. Toggle grouping to see individual PIDs. |
 | Network | Passive per-adapter throughput and a combined download and upload history. Virtual and physical adapters may observe the same traffic. |
-| Power & storage | Battery level, charging state, and charge or discharge watts when available, plus local drive capacity and a timed Keep Awake control |
+| Power & storage | Battery status and wattage, local drive capacity, and Keep Awake duration buttons |
 | Docker | Running containers and their CPU, memory, network, disk I/O, and PID counts from the local Windows Docker engine |
 | Caches | On-demand sizes for known locations, with one-click recycling of the selected rebuildable cache |
 | Accounts | Separate developer profile terminals and checkout shortcuts |
@@ -68,4 +68,4 @@ npm install --prefix .nori/tools --no-package-lock node@24 vercel
 
 ## Build the installer
 
-Run `windows/Build-Installer.ps1` with `-Compiler` pointing to Inno Setup's `ISCC.exe` and `-SensorArchive` pointing to the official LibreHardwareMonitor 0.9.6 Windows ZIP. The build verifies the archive hash and emits `dist/Nori-0.10.0-windows-x64-setup.exe`. Use a licensed compiler for builds that require a commercial license. [Inno Setup downloads](https://jrsoftware.org/isdl.php) · [LibreHardwareMonitor release](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/releases/tag/v0.9.6)
+Run `windows/Build-Installer.ps1` with `-Compiler` pointing to Inno Setup's `ISCC.exe` and `-SensorArchive` pointing to the official LibreHardwareMonitor 0.9.6 Windows ZIP. The build verifies the archive hash and emits `dist/Nori-0.10.1-windows-x64-setup.exe`. Use a licensed compiler for builds that require a commercial license. [Inno Setup downloads](https://jrsoftware.org/isdl.php) · [LibreHardwareMonitor release](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/releases/tag/v0.9.6)

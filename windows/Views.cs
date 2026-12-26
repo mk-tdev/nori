@@ -19,12 +19,40 @@ namespace Nori.Windows
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         private static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr flags, IntPtr value);
 
+        private static readonly IntPtr PerMonitorV2 = new IntPtr(-4);
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetWindowDpiAwarenessContext(IntPtr window);
+        [DllImport("user32.dll")]
+        private static extern bool AreDpiAwarenessContextsEqual(IntPtr first, IntPtr second);
+        [DllImport("user32.dll")]
+        private static extern uint GetDpiForWindow(IntPtr window);
+
         [DllImport("dwmapi.dll")]
         private static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
 
         public static void IdentifyForTaskbar()
         {
             Marshal.ThrowExceptionForHR(SetCurrentProcessExplicitAppUserModelID("mk-tdev.Nori"));
+        }
+
+        public static void EnableNativeDpi()
+        {
+            // Windows PowerShell owns the process manifest. Make its dashboard UI thread per-monitor aware.
+            if (SetThreadDpiAwarenessContext(PerMonitorV2) == IntPtr.Zero)
+                throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+        }
+
+        public static bool IsPerMonitorV2(IntPtr window)
+        {
+            return AreDpiAwarenessContextsEqual(GetWindowDpiAwarenessContext(window), PerMonitorV2);
+        }
+
+        public static int WindowDpi(IntPtr window)
+        {
+            uint dpi = GetDpiForWindow(window);
+            return dpi == 0 ? 96 : (int)dpi;
         }
 
         public static Icon LoadIcon(string installedIcon, string brandImage)
@@ -69,6 +97,12 @@ namespace Nori.Windows
         internal static readonly Color Muted = Color.FromArgb(163, 184, 205);
         internal static readonly Color Aqua = Color.FromArgb(104, 225, 210);
 
+        internal static int Scale(Control control, int value)
+        {
+            int dpi = control.IsHandleCreated ? WindowAppearance.WindowDpi(control.Handle) : 96;
+            return (value * dpi + 48) / 96;
+        }
+
         internal static GraphicsPath Round(Rectangle rect, int radius)
         {
             var path = new GraphicsPath();
@@ -104,7 +138,7 @@ namespace Nori.Windows
             e.Graphics.Clear(Parent == null ? Style.Background : Parent.BackColor);
             if (Width < 2 || Height < 2) return;
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            using (var shape = Style.Round(new Rectangle(0, 0, Width - 1, Height - 1), 13))
+            using (var shape = Style.Round(new Rectangle(0, 0, Width - 1, Height - 1), Style.Scale(this, 13)))
             using (var brush = new LinearGradientBrush(ClientRectangle, BackColor, Color.FromArgb(16, 29, 46), 55))
             using (var line = new Pen(Style.Border))
             {
@@ -138,10 +172,21 @@ namespace Nori.Windows
         {
             if (Width < 2 || Height < 2) return;
             var graphics = e.Graphics;
-            graphics.Clear(Parent == null ? Style.Background : Parent.BackColor);
+            if (Parent != null && Parent.BackColor.A < 255)
+            {
+                var state = graphics.Save();
+                try
+                {
+                    graphics.TranslateTransform(-Left, -Top);
+                    InvokePaintBackground(Parent, new PaintEventArgs(graphics, Bounds));
+                }
+                finally { graphics.Restore(state); }
+            }
+            else
+                graphics.Clear(Parent == null ? Style.Background : Parent.BackColor);
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
             Color fill = hover && Enabled ? ControlPaint.Light(BackColor, 0.11f) : BackColor;
-            using (var shape = Style.Round(new Rectangle(0, 0, Width - 1, Height - 1), 8))
+            using (var shape = Style.Round(new Rectangle(0, 0, Width - 1, Height - 1), Style.Scale(this, 8)))
             using (var brush = new SolidBrush(fill))
                 graphics.FillPath(brush, shape);
             var align = TextAlign == ContentAlignment.MiddleLeft ? TextFormatFlags.Left : TextFormatFlags.HorizontalCenter;
@@ -182,7 +227,7 @@ namespace Nori.Windows
             for (int i = 0; i < preferred.Length; i++)
             {
                 int width = i == preferred.Length - 1 ? space - allocated : space * preferred[i] / total;
-                Columns[i].Width = Math.Max(60, width);
+                Columns[i].Width = Math.Max(Style.Scale(this, 60), width);
                 allocated += Columns[i].Width;
             }
         }
@@ -191,7 +236,7 @@ namespace Nori.Windows
         {
             using (var color = new SolidBrush(Color.FromArgb(28, 48, 68)))
                 e.Graphics.FillRectangle(color, e.Bounds);
-            var box = new Rectangle(e.Bounds.X + 10, e.Bounds.Y, Math.Max(0, e.Bounds.Width - 14), e.Bounds.Height);
+            var box = GetTextBounds(e.Bounds);
             Style.Label(e.Graphics, e.Header.Text, Font, box, Style.Muted);
         }
 
@@ -200,8 +245,14 @@ namespace Nori.Windows
             Color shade = e.Item.Selected ? Color.FromArgb(32, 63, 85) :
                 e.ItemIndex % 2 == 0 ? Style.Surface : Color.FromArgb(22, 39, 57);
             using (var color = new SolidBrush(shade)) e.Graphics.FillRectangle(color, e.Bounds);
-            var box = new Rectangle(e.Bounds.X + 10, e.Bounds.Y, Math.Max(0, e.Bounds.Width - 14), e.Bounds.Height);
+            var box = GetTextBounds(e.Bounds);
             Style.Label(e.Graphics, e.SubItem.Text, Font, box, e.ColumnIndex == 0 ? Style.Text : Style.Muted);
+        }
+
+        private Rectangle GetTextBounds(Rectangle bounds)
+        {
+            return new Rectangle(bounds.X + Style.Scale(this, 10), bounds.Y,
+                Math.Max(0, bounds.Width - Style.Scale(this, 14)), bounds.Height);
         }
     }
 
@@ -257,10 +308,10 @@ namespace Nori.Windows
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
-            if (Width < 115 || Height < 82) return;
+            if (Width < Px(115) || Height < Px(82)) return;
             var g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (var outline = Style.Round(new Rectangle(0, 0, Width - 1, Height - 1), 13))
+            using (var outline = Style.Round(new Rectangle(0, 0, Width - 1, Height - 1), Px(13)))
             using (var brush = new LinearGradientBrush(ClientRectangle, Style.Surface, Color.FromArgb(15, 30, 47), 90))
             using (var line = new Pen(Style.Border))
             {
@@ -271,7 +322,7 @@ namespace Nori.Windows
             using (var tickFont = new Font("Segoe UI", 9f))
             using (var grid = new Pen(Color.FromArgb(41, 62, 82)))
             {
-                var plot = new Rectangle(50, 43, Width - 68, Height - 68);
+                var plot = new Rectangle(Px(52), Px(43), Width - Px(70), Height - Px(68));
                 var visible = readings.Skip(Math.Max(0, readings.Count - VisiblePoints)).ToArray();
                 var measured = visible.SelectMany(row => row).Where(value => !double.IsNaN(value)).ToArray();
                 double minimum = floor ?? 0;
@@ -285,7 +336,7 @@ namespace Nori.Windows
                     int y = plot.Top + plot.Height * tick / steps;
                     g.DrawLine(grid, plot.Left, y, plot.Right, y);
                     string number = (maximum - (maximum - minimum) * tick / steps).ToString("0.#") + unit;
-                    Style.Label(g, number, tickFont, new Rectangle(4, y - 9, 40, 18), Style.Muted, TextFormatFlags.Right);
+                    Style.Label(g, number, tickFont, new Rectangle(Px(4), y - Px(9), Px(42), Px(18)), Style.Muted, TextFormatFlags.Right);
                 }
                 for (int tick = 0; tick <= 4; tick++)
                 {
@@ -293,8 +344,8 @@ namespace Nori.Windows
                     g.DrawLine(grid, x, plot.Top, x, plot.Bottom);
                 }
                 Style.Label(g, "-" + (VisiblePoints * 2 / 60) + " min", tickFont,
-                    new Rectangle(plot.Left, plot.Bottom + 4, 72, 16), Style.Muted);
-                Style.Label(g, "Now", tickFont, new Rectangle(plot.Right - 40, plot.Bottom + 4, 40, 16),
+                    new Rectangle(plot.Left, plot.Bottom + Px(4), Px(72), Px(16)), Style.Muted);
+                Style.Label(g, "Now", tickFont, new Rectangle(plot.Right - Px(40), plot.Bottom + Px(4), Px(40), Px(16)),
                     Style.Muted, TextFormatFlags.Right);
                 if (measured.Length == 0)
                 {
@@ -328,17 +379,19 @@ namespace Nori.Windows
 
         private void DrawLegend(Graphics graphics, Font font)
         {
-            int x = 17;
+            int x = Px(17);
             for (int i = 0; i < labels.Length; i++)
             {
                 if (legendVisible != null && !legendVisible[i]) continue;
-                int width = TextRenderer.MeasureText(labels[i], font, Size.Empty, TextFormatFlags.NoPadding).Width;
-                if (x + width + 20 > Width) break;
-                using (var brush = new SolidBrush(colors[i])) graphics.FillEllipse(brush, x, 16, 7, 7);
-                Style.Label(graphics, labels[i], font, new Rectangle(x + 12, 8, width + 12, 23), Style.Text);
-                x += width + 28;
+                int width = TextRenderer.MeasureText(graphics, labels[i], font, Size.Empty, TextFormatFlags.NoPadding).Width;
+                if (x + width + Px(20) > Width) break;
+                using (var brush = new SolidBrush(colors[i])) graphics.FillEllipse(brush, x, Px(16), Px(7), Px(7));
+                Style.Label(graphics, labels[i], font, new Rectangle(x + Px(12), Px(8), width + Px(12), Px(23)), Style.Text);
+                x += width + Px(28);
             }
         }
+
+        private int Px(int value) { return Style.Scale(this, value); }
 
         private static void DrawSegment(Graphics graphics, Rectangle plot, List<PointF> points, Color color, bool fill)
         {
@@ -372,8 +425,8 @@ namespace Nori.Windows
     {
         private string[] names = new string[0];
         private double[] values = new double[0];
-        private const int CellHeight = 46;
-        private const int Gap = 8;
+        private int CellHeight { get { return Px(46); } }
+        private int Gap { get { return Px(8); } }
 
         public CoreGrid()
         {
@@ -385,7 +438,8 @@ namespace Nori.Windows
             BackColor = Style.Background;
         }
 
-        private int Columns { get { return Math.Max(1, Math.Min(6, Math.Max(0, ClientSize.Width - 18) / 142)); } }
+        private int Px(int value) { return Style.Scale(this, value); }
+        private int Columns { get { return Math.Max(1, Math.Min(6, Math.Max(0, ClientSize.Width - Px(18)) / Px(142))); } }
         public int CoreCount { get { return names.Length; } }
 
         public void SetCores(string[] coreNames, double[] utilization)
@@ -441,18 +495,18 @@ namespace Nori.Windows
                     int y = i / columns * (CellHeight + Gap) + AutoScrollPosition.Y;
                     if (y + CellHeight < 0 || y > Height) continue;
                     var tile = new Rectangle(x, y, width - 2, CellHeight);
-                    using (var shape = Style.Round(tile, 8))
+                    using (var shape = Style.Round(tile, Px(8)))
                     {
                         g.FillPath(fill, shape);
                         g.DrawPath(border, shape);
                     }
-                    Style.Label(g, "CPU " + names[i], Font, new Rectangle(x + 10, y + 3, width - 52, 23), Style.Muted);
-                    Style.Label(g, values[i].ToString("0") + "%", Font, new Rectangle(x + width - 50, y + 3, 39, 23),
+                    Style.Label(g, "CPU " + names[i], Font, new Rectangle(x + Px(10), y + Px(3), width - Px(52), Px(23)), Style.Muted);
+                    Style.Label(g, values[i].ToString("0") + "%", Font, new Rectangle(x + width - Px(50), y + Px(3), Px(39), Px(23)),
                         Style.Text, TextFormatFlags.Right);
-                    int length = Math.Max(1, width - 22);
-                    g.FillRectangle(track, x + 10, y + 32, length, 4);
+                    int length = Math.Max(1, width - Px(22));
+                    g.FillRectangle(track, x + Px(10), y + Px(32), length, Px(4));
                     int used = (int)(length * Math.Min(100, Math.Max(0, values[i])) / 100);
-                    if (used > 0) g.FillRectangle(progress, x + 10, y + 32, used, 4);
+                    if (used > 0) g.FillRectangle(progress, x + Px(10), y + Px(32), used, Px(4));
                 }
             }
         }
